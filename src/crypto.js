@@ -47,7 +47,7 @@ export const generateECDH = () => {
     privateKey: lastEcdhKeyPair.privateKey.export({type: 'pkcs8', format: 'der'}).toString('base64'),
     publicKey: lastEcdhKeyPair.publicKey.export({type: 'spki', format: 'der'}).toString('base64'),
   };
-  fs.writeFileSync(ECDH_FILE, JSON.stringify(saved, null, 2));
+  fs.writeFileSync(ECDH_FILE, JSON.stringify(saved, null, 2), { mode: 0o600 });
   const spki = lastEcdhKeyPair.publicKey.export({type: 'spki', format: 'der'});
   return spki.toString('base64');
 };

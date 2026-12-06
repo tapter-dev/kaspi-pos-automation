@@ -17,7 +17,7 @@ const device = {
   installId: crypto.randomUUID().toUpperCase(),
   pinHash: crypto.createHash('md5').update(crypto.randomBytes(16)).digest('hex'),
 };
-fs.writeFileSync(FILE, JSON.stringify(device, null, 2));
+fs.writeFileSync(FILE, JSON.stringify(device, null, 2), { mode: 0o600 });
 console.log('Generated new device identity → device.json');
 console.log(`  deviceId:  ${device.deviceId}`);
 console.log(`  installId: ${device.installId}`);

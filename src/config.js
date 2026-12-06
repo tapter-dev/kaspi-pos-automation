@@ -27,7 +27,7 @@ if (fs.existsSync(KEYPAIR_FILE)) {
     privateKey: ecKeyPair.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
     publicKey: ecKeyPair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
   };
-  fs.writeFileSync(KEYPAIR_FILE, JSON.stringify(saved, null, 2));
+  fs.writeFileSync(KEYPAIR_FILE, JSON.stringify(saved, null, 2), { mode: 0o600 });
   console.log('Generated new ECDSA keypair → saved to keypair.json');
 }
 
@@ -53,7 +53,7 @@ if (fs.existsSync(DEVICE_FILE)) {
   deviceId = crypto.randomUUID().toUpperCase();
   installId = crypto.randomUUID().toUpperCase();
   pinHash = crypto.createHash('md5').update(crypto.randomBytes(16)).digest('hex');
-  fs.writeFileSync(DEVICE_FILE, JSON.stringify({ deviceId, installId, pinHash }, null, 2));
+  fs.writeFileSync(DEVICE_FILE, JSON.stringify({ deviceId, installId, pinHash }, null, 2), { mode: 0o600 });
   console.log('Generated new device identity → saved to device.json');
 }
 
