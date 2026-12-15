@@ -68,7 +68,7 @@ cp webhooks.example.json webhooks.json
 npm start
 ```
 
-При первом запуске автоматически генерируются `keypair.json` и `device.json`.
+Ключи и устройство хранятся по аккаунтам: `accounts/<accountId>/keypair.json` и `device.json` создаются автоматически при первом входе аккаунта (`accountId` = 10 цифр телефона, без него — `default`). Старые `keypair.json`/`device.json` из корня при первом запуске переносятся в `accounts/default/`. Перегенерация: `npm run regen:device -- 7001234567`.
 
 ## Переменные окружения
 

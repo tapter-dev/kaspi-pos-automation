@@ -27,6 +27,7 @@ const getSession = () => {
 const sessionHeaders = () => {
   const s = getSession();
   const h = {};
+  if (s.accountId) h['X-Account-ID'] = s.accountId;
   if (s.tokenSN) h['X-Token-SN'] = s.tokenSN;
   if (s.profileId) h['X-Profile-ID'] = String(s.profileId);
   if (s.vtokenSecret) h['X-Vtoken-Secret'] = s.vtokenSecret;
@@ -156,7 +157,7 @@ const sendPhone = async () => {
   showAuthMsg('', '');
 
   try {
-    const init = await apiPost('/api/auth/init');
+    const init = await apiPost('/api/auth/init', { phoneNumber: phone });
     if (!init.success) {
       showAuthMsg(`Ошибка инициализации: ${JSON.stringify(init.body)}`, 'err');
       return;

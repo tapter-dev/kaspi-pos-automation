@@ -68,7 +68,7 @@ cp webhooks.example.json webhooks.json
 npm start
 ```
 
-Бірінші іске қосу кезінде `keypair.json` және `device.json` автоматты түрде генерацияланады.
+Кілттер мен құрылғы аккаунттар бойынша сақталады: `accounts/<accountId>/keypair.json` және `device.json` аккаунт алғаш кірген кезде автоматты түрде жасалады (`accountId` = телефонның 10 цифры, болмаса — `default`). Түбірдегі ескі `keypair.json`/`device.json` бірінші іске қосуда `accounts/default/` ішіне көшіріледі. Қайта генерациялау: `npm run regen:device -- 7001234567`.
 
 ## Орта айнымалылары
 

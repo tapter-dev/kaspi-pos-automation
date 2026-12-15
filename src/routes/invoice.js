@@ -2,19 +2,17 @@ import { Router } from 'express';
 import { KASPI_QRPAY_URL } from '../config.js';
 import { loggedFetch, signedQrPayHeaders } from '../helpers.js';
 import { decryptSecret } from '../crypto.js';
+import { sessionFromHeaders } from '../session.js';
 import { trackPayment } from '../polling.js';
 
 const router = Router();
 
-// Extract session from request headers
-const extractSession = (req) => ({
-  tokenSN: req.headers['x-token-sn'] || null,
-  profileId: req.headers['x-profile-id'] || null,
-  vtokenSecret: req.headers['x-vtoken-secret'] || null,
-});
+// Extract session from request headers (X-Account-ID, X-Token-SN, X-Profile-ID, X-Vtoken-Secret)
+const extractSession = sessionFromHeaders;
 
 const requireAuth = (req, res, next) => {
   const session = extractSession(req);
+  if (!session.accountId) return res.status(400).json({ error: 'Invalid X-Account-ID header.' });
   if (!session.tokenSN) return res.status(401).json({ error: 'Missing X-Token-SN header.' });
   if (!session.vtokenSecret) return res.status(401).json({ error: 'Missing X-Vtoken-Secret header.' });
   try {
@@ -65,6 +63,7 @@ router.post('/create', async (req, res) => {
         d.QrOperationId,
         'invoice',
         {
+          accountId: req.session.accountId,
           tokenSN: req.session.tokenSN,
           vtokenSecret: req.headers['x-vtoken-secret'],
           profileId: req.session.profileId,

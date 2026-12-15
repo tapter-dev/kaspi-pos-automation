@@ -10,6 +10,7 @@
 ## Architecture
 
 - **Entry point**: `server.js` — Express, routes under `/api/*`, static `public/`.
+- **Accounts**: keypair + device per account in `accounts/<accountId>/` (`getAccount()` in `src/config.js`); clients send `X-Account-ID`.
 - **Source**: `src/config.js`, `src/crypto.js`, `src/helpers.js`, `src/session.js`.
 - **Routes**: `src/routes/{auth,invoice,qr,history,refund}.js`.
 - **Stateless after auth** — temp in-memory `Map` only during 3-step SMS flow; after that, session data lives on the client side (encrypted headers).

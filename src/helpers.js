@@ -1,19 +1,14 @@
 import crypto from 'crypto';
 import fetch from 'node-fetch';
-import { DEVICE, APP, UA_NATIVE } from './config.js';
+import { APP, UA_NATIVE } from './config.js';
 import { computeTokenSnMac, computeXSign } from './crypto.js';
+import { sessionAccount } from './session.js';
+
+export { normalizePhone } from './phone.js';
 
 // ─── Utilities ───
 
 export const generateUUID = () => crypto.randomUUID().toUpperCase();
-
-// Kaspi expects a KZ mobile number as 10 digits WITHOUT the country code (7001234567). With the leading
-// country code (77001234567 / +77001234567 / 87001234567) Kaspi replies that the number does not belong
-// to the operator. Strip formatting and a leading 7/8 from 11-digit input; anything else is returned as digits.
-export const normalizePhone = (input) => {
-  const digits = String(input ?? '').replace(/\D/g, '');
-  return digits.length === 11 && /^[78]/.test(digits) ? digits.slice(1) : digits;
-};
 
 export const nowISO = () => {
   const d = new Date();
@@ -34,8 +29,9 @@ export const nowISO = () => {
 
 // ─── Cookie builder ───
 
-export const entranceCookie = (extraUserToken) => {
-  let c = `deviceId=${DEVICE.deviceId}; installId=${DEVICE.installId}; is_mobile_app=true; locale=${APP.locale}; ma_bld=${APP.build}; ma_platform_type=${APP.platform}; ma_platform_ver=${APP.platformVer}; ma_ver=${APP.version}; pk=${DEVICE.pk}; pkTag=${DEVICE.pkTag}; xs=R:0|E:0|RH:0|N:0`;
+// device — the account's device identity (getAccount(id).device)
+export const entranceCookie = (device, extraUserToken) => {
+  let c = `deviceId=${device.deviceId}; installId=${device.installId}; is_mobile_app=true; locale=${APP.locale}; ma_bld=${APP.build}; ma_platform_type=${APP.platform}; ma_platform_ver=${APP.platformVer}; ma_ver=${APP.version}; pk=${device.pk}; pkTag=${device.pkTag}; xs=R:0|E:0|RH:0|N:0`;
   if (extraUserToken) c += `; user_token=${extraUserToken}`;
   return c;
 };
@@ -85,14 +81,15 @@ export const loggedFetch = async (url, options = {}) => {
 // ─── Signed QR-pay headers (session passed as parameter) ───
 
 export const signedQrPayHeaders = (url, session, body) => {
+  const { device, ecKeyPair } = sessionAccount(session);
   const xsh =
     'url,X-Install-ID,X-PI,X-App-Bld,X-Platform-Ver,X-Locale,X-App-Ver,X-Device-ID,X-SV,X-Time,X-Platform-Type,X-Call,X-Kb-TokenSnMac,X-Kb-TokenSn';
   const headers = {
     'X-Kb-TokenSn': session.tokenSN,
     'X-Kb-TokenSnMac': computeTokenSnMac(session.tokenSN, session.decryptedSecret),
     'X-PI': session.profileId != null ? String(session.profileId) : '',
-    'X-Install-ID': DEVICE.installId,
-    'X-Device-ID': DEVICE.deviceId,
+    'X-Install-ID': device.installId,
+    'X-Device-ID': device.deviceId,
     'X-App-Ver': APP.version,
     'X-App-Bld': APP.build,
     'X-Platform-Type': APP.platform,
@@ -108,6 +105,6 @@ export const signedQrPayHeaders = (url, session, body) => {
     'Accept-Language': 'ru',
     'Accept-Encoding': 'gzip, deflate, br',
   };
-  headers['X-Sign'] = computeXSign(url, headers, xsh, body);
+  headers['X-Sign'] = computeXSign(url, headers, xsh, body, ecKeyPair.privateKey);
   return headers;
 };

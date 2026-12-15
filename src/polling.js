@@ -133,6 +133,7 @@ const fetchStatus = async (entry) => {
   }
 
   const session = {
+    accountId: sessionHeaders.accountId, // absent in entries tracked before multi-account → "default"
     tokenSN: sessionHeaders.tokenSN,
     decryptedSecret,
     profileId: sessionHeaders.profileId,

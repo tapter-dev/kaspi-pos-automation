@@ -27,21 +27,23 @@ describe('nowISO', () => {
   });
 });
 
+const device = { deviceId: 'DEV-1', installId: 'INST-1', pk: 'PK', pkTag: 'TAG' };
+
 describe('entranceCookie', () => {
   it('should contain deviceId and installId', () => {
-    const cookie = entranceCookie();
+    const cookie = entranceCookie(device);
     assert.ok(cookie.includes('deviceId='));
     assert.ok(cookie.includes('installId='));
     assert.ok(cookie.includes('is_mobile_app=true'));
   });
 
   it('should include user_token when provided', () => {
-    const cookie = entranceCookie('my-token');
+    const cookie = entranceCookie(device, 'my-token');
     assert.ok(cookie.includes('user_token=my-token'));
   });
 
   it('should not include user_token when not provided', () => {
-    const cookie = entranceCookie();
+    const cookie = entranceCookie(device);
     assert.ok(!cookie.includes('user_token='));
   });
 });

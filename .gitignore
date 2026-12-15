@@ -8,6 +8,7 @@ yarn-error.log
 docker-compose.override.yml
 
 # Generated at runtime — must not be committed
+accounts/
 keypair.json
 keypair.json.bak
 ecdh-keypair.json

@@ -1,22 +1,25 @@
 #!/usr/bin/env node
-import crypto from 'crypto';
+// Usage: npm run regen:keypair [-- <accountId|phone>]   (default account: "default")
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { accountDir, generateKeypairData } from '../src/config.js';
+import { resolveAccountId } from '../src/session.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILE = path.join(ROOT, 'keypair.json');
+const accountId = resolveAccountId(process.argv[2]);
+if (!accountId) {
+  console.error(`Invalid accountId: ${process.argv[2]}`);
+  process.exit(1);
+}
+
+const dir = accountDir(accountId);
+const FILE = path.join(dir, 'keypair.json');
+fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 
 if (fs.existsSync(FILE)) {
   fs.renameSync(FILE, `${FILE}.bak`);
-  console.log('Backed up old keypair.json → keypair.json.bak');
+  console.log(`Backed up old keypair → ${path.relative(process.cwd(), FILE)}.bak`);
 }
 
-const keyPair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-const saved = {
-  privateKey: keyPair.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
-  publicKey: keyPair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
-};
-fs.writeFileSync(FILE, JSON.stringify(saved, null, 2));
-console.log('Generated new ECDSA keypair → keypair.json');
-console.log('⚠️  Re-authentication (SMS) required after keypair change.');
+fs.writeFileSync(FILE, JSON.stringify(generateKeypairData(), null, 2), { mode: 0o600 });
+console.log(`[${accountId}] Generated new ECDSA keypair → ${path.relative(process.cwd(), FILE)}`);
+console.log('⚠️  Re-authentication (SMS) of this account required after keypair change. Restart the server.');

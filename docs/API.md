@@ -52,6 +52,7 @@ API использует 3-шаговую SMS-авторизацию. После
 
 | Заголовок | Тип | Обязательный | Описание |
 |---|---|---|---|
+| `X-Account-ID` | `string` | ❌ | `accountId` из ответа авторизации (10 цифр телефона). Выбирает ключи и устройство аккаунта; без него — `default` |
 | `X-Token-SN` | `string` | ✅ | Токен сессии, полученный при авторизации |
 | `X-Vtoken-Secret` | `string` | ✅ | Зашифрованный секрет сессии |
 | `X-Profile-Id` | `string` | ❌ | ID профиля организации |
@@ -80,14 +81,18 @@ API использует 3-шаговую SMS-авторизацию. После
 
 ### `POST /api/auth/init`
 
-Инициализация процесса авторизации. Возвращает `processId` для последующих шагов.
+Инициализация процесса авторизации. Возвращает `processId` и `accountId` для последующих шагов.
 
-**Тело запроса:** не требуется
+**Тело запроса (необязательно):** `{ "phoneNumber": "7001234567" }` или `{ "accountId": "shop_1" }`.
+У каждого аккаунта свои ECDSA-ключи и устройство (`accounts/<accountId>/`). Без тела используется аккаунт `default`.
+Если аккаунт выбран по телефону, в `/send-phone` нужно передать тот же номер.
 
 **Пример запроса:**
 
 ```bash
-curl -X POST http://localhost:3000/api/auth/init
+curl -X POST http://localhost:3000/api/auth/init \
+  -H "Content-Type: application/json" \
+  -d '{"phoneNumber": "7001234567"}'
 ```
 
 **Успешный ответ:**
@@ -96,6 +101,7 @@ curl -X POST http://localhost:3000/api/auth/init
 {
   "success": true,
   "processId": "abc123-...",
+  "accountId": "7001234567",
   "view": "EnterPhoneNumber",
   "body": { ... }
 }

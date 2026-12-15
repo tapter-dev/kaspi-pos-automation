@@ -2,15 +2,12 @@ import { Router } from 'express';
 import { KASPI_QRPAY_URL } from '../config.js';
 import { loggedFetch, signedQrPayHeaders } from '../helpers.js';
 import { decryptSecret } from '../crypto.js';
+import { sessionFromHeaders } from '../session.js';
 
 const router = Router();
 
-// Extract session from request headers
-const extractSession = (req) => ({
-  tokenSN: req.headers['x-token-sn'] || null,
-  profileId: req.headers['x-profile-id'] || null,
-  vtokenSecret: req.headers['x-vtoken-secret'] || null,
-});
+// Extract session from request headers (X-Account-ID, X-Token-SN, X-Profile-ID, X-Vtoken-Secret)
+const extractSession = sessionFromHeaders;
 
 // ─── Check session validity ───
 
@@ -18,6 +15,7 @@ router.get('/check', async (req, res) => {
   const session = extractSession(req);
 
   // 1. Check required headers
+  if (!session.accountId) return res.status(400).json({ active: false, error: 'Invalid X-Account-ID header.' });
   if (!session.tokenSN) return res.status(401).json({ active: false, error: 'Missing X-Token-SN header.' });
   if (!session.vtokenSecret) return res.status(401).json({ active: false, error: 'Missing X-Vtoken-Secret header.' });
 

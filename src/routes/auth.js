@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { DEVICE, APP, UA_NATIVE, ENTRANCE_HEADERS_BASE, KASPI_ENTRANCE_URL, KASPI_MTOKEN_URL } from '../config.js';
-import { createEmptySession, applyOrgContext } from '../session.js';
+import { APP, UA_NATIVE, ENTRANCE_HEADERS_BASE, KASPI_ENTRANCE_URL, KASPI_MTOKEN_URL } from '../config.js';
+import { createEmptySession, applyOrgContext, resolveAccountId, sessionAccount } from '../session.js';
 import {
   generateECDH,
   completeECDH,
@@ -21,16 +21,25 @@ const authSessions = new Map();
 //  Step 1 — Init entrance (get processId)
 // ═══════════════════════════════════════════════════
 
+// Body (optional): { phoneNumber } or { accountId }. The account decides which keypair/device identity is
+// used for the whole login, so it must be known here: Kaspi binds the processId to the device cookie.
+// Without either, the "default" account is used (single-account installs).
 router.post('/init', async (req, res) => {
-  const session = createEmptySession();
+  const { phoneNumber, accountId: rawAccountId } = req.body || {};
+  const accountId = resolveAccountId(phoneNumber ?? rawAccountId);
+  if (!accountId) {
+    return res.status(400).json({ error: 'Invalid accountId/phoneNumber: use 10 phone digits or [A-Za-z0-9_-]{1,64}' });
+  }
+  const session = createEmptySession(accountId);
 
   try {
+    const { device: DEVICE } = sessionAccount(session);
     const resp = await loggedFetch(`${KASPI_ENTRANCE_URL}/api/v1/entrance/step`, {
       method: 'POST',
       headers: {
         ...ENTRANCE_HEADERS_BASE,
         Referer: `${KASPI_ENTRANCE_URL}/process/entrance/?auth=2&appBuild=${APP.build}&appVersion=${APP.version}&platformVersion=${APP.platformVer}&platformType=IOS&deviceBrand=${APP.brand}&deviceModel=${APP.model}&deviceId=${DEVICE.deviceId}&installId=${DEVICE.installId}&frontCameraAvailable=true&sf=registration&pc=KPEntrance&noPass=0`,
-        Cookie: entranceCookie(),
+        Cookie: entranceCookie(DEVICE),
       },
       body: JSON.stringify({
         data: {},
@@ -62,7 +71,7 @@ router.post('/init', async (req, res) => {
       authSessions.set(session.processId, session);
     }
 
-    res.json({ success: !!session.processId, processId: session.processId, view: body.view?.code, body });
+    res.json({ success: !!session.processId, processId: session.processId, accountId, view: body.view?.code, body });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -86,6 +95,11 @@ router.post('/send-phone', async (req, res) => {
   const session = authSessions.get(processId);
   if (!session) return res.status(400).json({ error: 'Unknown processId. Call /api/auth/init first' });
 
+  // An account chosen by phone at /init must log in with that same phone
+  if (/^\d{10}$/.test(session.accountId) && session.accountId !== phoneNumber) {
+    return res.status(400).json({ error: `phoneNumber does not match the account of this processId (${session.accountId})` });
+  }
+
   session.phoneNumber = phoneNumber;
 
   try {
@@ -94,7 +108,7 @@ router.post('/send-phone', async (req, res) => {
       headers: {
         ...ENTRANCE_HEADERS_BASE,
         Referer: `${KASPI_ENTRANCE_URL}/process/universal-enter-phone-number?pId=${session.processId}&firstPage=KPUniversalEnterPhoneNumber`,
-        Cookie: entranceCookie(session.userToken),
+        Cookie: entranceCookie(sessionAccount(session).device, session.userToken),
       },
       body: JSON.stringify({
         meta: { pId: session.processId, sn: 'EnterPhoneNumber' },
@@ -151,7 +165,7 @@ router.post('/verify-otp', async (req, res) => {
       headers: {
         ...ENTRANCE_HEADERS_BASE,
         Referer: `${KASPI_ENTRANCE_URL}/process/universal-enter-phone-number?pId=${session.processId}&firstPage=KPUniversalEnterPhoneNumber`,
-        Cookie: entranceCookie(session.userToken),
+        Cookie: entranceCookie(sessionAccount(session).device, session.userToken),
       },
       body: JSON.stringify({
         meta: { pId: session.processId, sn: 'ViewEnterOtp' },
@@ -190,7 +204,9 @@ router.post('/verify-otp', async (req, res) => {
 // ═══════════════════════════════════════════════════
 
 async function doFinish(session) {
-  const ecdhX509 = generateECDH();
+  const account = sessionAccount(session);
+  const { device: DEVICE, ecKeyPair } = account;
+  const { keyPair: ecdhKeyPair, x509: ecdhX509 } = generateECDH(account);
   console.log('Generated ECDH public key for guard.x509:', ecdhX509);
 
   const signedDataObj = {
@@ -222,11 +238,11 @@ async function doFinish(session) {
     'X-SH': 'url,X-Time-Zone,X-Request-ID,X-Net-Type,X-Emulator,X-Call,X-Platform-Type,X-Locale,X-Time,X-SV',
   };
   const finishBody = JSON.stringify({
-    signed: { sign: signDataPayload(signedDataB64), data: signedDataB64 },
+    signed: { sign: signDataPayload(signedDataB64, ecKeyPair.privateKey), data: signedDataB64 },
     guard: { pinHash: DEVICE.pinHash, x509: ecdhX509 },
     processId: session.processId,
   });
-  finishHeaders['X-Sign'] = computeXSign(finishUrl, finishHeaders, finishHeaders['X-SH'], finishBody);
+  finishHeaders['X-Sign'] = computeXSign(finishUrl, finishHeaders, finishHeaders['X-SH'], finishBody, ecKeyPair.privateKey);
 
   const resp = await loggedFetch(finishUrl, {
     method: 'POST',
@@ -243,7 +259,7 @@ async function doFinish(session) {
     let rawSecret = null;
     if (body.data.x509) {
       try {
-        rawSecret = completeECDH(body.data.x509);
+        rawSecret = completeECDH(ecdhKeyPair, body.data.x509);
         vtokenSecret = encryptSecret(rawSecret);
         console.log('vtoken activated successfully');
       } catch (e) {
@@ -298,7 +314,7 @@ async function doFinish(session) {
       },
       OrganizationId: 0,
     });
-    orgHeaders['X-Sign'] = computeXSign(orgUrl, orgHeaders, orgHeaders['X-SH'], orgPayload);
+    orgHeaders['X-Sign'] = computeXSign(orgUrl, orgHeaders, orgHeaders['X-SH'], orgPayload, ecKeyPair.privateKey);
 
     const orgResp = await loggedFetch(orgUrl, {
       method: 'POST',
@@ -313,6 +329,7 @@ async function doFinish(session) {
     }
 
     return {
+      accountId: session.accountId,
       tokenSN: session.tokenSN,
       vtokenSecret,
       profileId: session.profileId,
