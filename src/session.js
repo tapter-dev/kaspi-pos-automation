@@ -1,4 +1,4 @@
-import { DEFAULT_ACCOUNT_ID, isValidAccountId, getAccount } from './config.js';
+import { isValidAccountId, getAccount } from './config.js';
 import { normalizePhone } from './phone.js';
 
 const SESSION_FIELDS = [
@@ -53,10 +53,10 @@ export const applyOrgContext = (session, data) => {
 
 /**
  * Turns client input into an account id: a phone number (any format) becomes its 10 digits,
- * an explicit id is kept as is, nothing → "default". Returns null if the input is not usable.
+ * an explicit id is kept as is. Returns null if the input is missing or not usable.
  */
 export const resolveAccountId = (input) => {
-  if (input == null || input === '') return DEFAULT_ACCOUNT_ID;
+  if (input == null || input === '') return null;
   const raw = String(input).trim();
   const phone = normalizePhone(raw);
   if (/^[\d\s()+-]+$/.test(raw) && phone.length === 10) return phone;
@@ -64,11 +64,11 @@ export const resolveAccountId = (input) => {
 };
 
 /** Keys and device identity of the account the session belongs to. */
-export const sessionAccount = (session) => getAccount(session?.accountId || DEFAULT_ACCOUNT_ID);
+export const sessionAccount = (session) => getAccount(session?.accountId);
 
 /**
  * Session data sent by the client in headers after auth (stateless).
- * X-Account-ID selects whose keypair/device signs requests; absent → "default".
+ * X-Account-ID (required) selects whose keypair/device signs requests; absent/invalid → accountId null.
  */
 export const sessionFromHeaders = (req) => ({
   accountId: resolveAccountId(req.headers['x-account-id']),

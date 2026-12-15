@@ -72,9 +72,9 @@ describe('accounts', () => {
     assert.equal(createEmptySession('7001234567').accountId, '7001234567');
   });
 
-  it('resolveAccountId normalizes phones and defaults to "default"', () => {
-    assert.equal(resolveAccountId(undefined), 'default');
-    assert.equal(resolveAccountId(''), 'default');
+  it('resolveAccountId normalizes phones and has no fallback account', () => {
+    assert.equal(resolveAccountId(undefined), null);
+    assert.equal(resolveAccountId(''), null);
     assert.equal(resolveAccountId('+7 (700) 123-45-67'), '7001234567');
     assert.equal(resolveAccountId('87001234567'), '7001234567');
     assert.equal(resolveAccountId('shop_1'), 'shop_1');
@@ -89,6 +89,6 @@ describe('accounts', () => {
     const s = sessionFromHeaders({ headers: { 'x-account-id': '7001234567', 'x-token-sn': 'T' } });
     assert.equal(s.accountId, '7001234567');
     assert.equal(s.tokenSN, 'T');
-    assert.equal(sessionFromHeaders({ headers: {} }).accountId, 'default');
+    assert.equal(sessionFromHeaders({ headers: {} }).accountId, null);
   });
 });

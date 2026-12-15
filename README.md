@@ -68,7 +68,7 @@ cp webhooks.example.json webhooks.json
 npm start
 ```
 
-Ключи и устройство хранятся по аккаунтам: `accounts/<accountId>/keypair.json` и `device.json` создаются автоматически при первом входе аккаунта (`accountId` = 10 цифр телефона, без него — `default`). Старые `keypair.json`/`device.json` из корня при первом запуске переносятся в `accounts/default/`. Перегенерация: `npm run regen:device -- 7001234567`.
+Ключи и устройство хранятся по аккаунтам: `accounts/<accountId>/keypair.json` и `device.json` создаются автоматически при первом входе аккаунта (`accountId` = 10 цифр телефона, обязателен). При logout папка аккаунта удаляется. Перегенерация: `npm run regen:device -- 7001234567`.
 
 ## Переменные окружения
 
@@ -96,8 +96,8 @@ npm start
 ## Ротация ключей
 
 ```bash
-npm run regen:keypair   # Перегенерация ECDSA-ключей
-npm run regen:device    # Перегенерация идентификатора устройства
+npm run regen:keypair -- 7001234567   # Перегенерация ECDSA-ключей аккаунта
+npm run regen:device -- 7001234567    # Перегенерация идентификатора устройства аккаунта
 ```
 
 Старые файлы сохраняются как `.bak`. После ротации существующие сессии становятся недействительными.

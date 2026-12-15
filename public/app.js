@@ -219,9 +219,12 @@ const showMainScreen = (data) => {
 };
 
 const logout = async () => {
-  const { tokenSN } = getSession();
-  clearSession();
-  await apiPost('/api/auth/logout', { tokenSN });
+  // Before clearSession(): the request carries X-Account-ID from the stored session
+  try {
+    await apiPost('/api/auth/logout');
+  } finally {
+    clearSession();
+  }
   $('mainScreen').classList.add('hidden');
   $('authScreen').classList.remove('hidden');
   $('phoneInput').value = '';

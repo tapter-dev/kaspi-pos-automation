@@ -12,7 +12,7 @@ const extractSession = sessionFromHeaders;
 
 const requireAuth = (req, res, next) => {
   const session = extractSession(req);
-  if (!session.accountId) return res.status(400).json({ error: 'Invalid X-Account-ID header.' });
+  if (!session.accountId) return res.status(400).json({ error: 'Missing or invalid X-Account-ID header.' });
   if (!session.tokenSN) return res.status(401).json({ error: 'Missing X-Token-SN header.' });
   if (!session.vtokenSecret) return res.status(401).json({ error: 'Missing X-Vtoken-Secret header.' });
   try {

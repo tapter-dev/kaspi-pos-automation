@@ -124,6 +124,11 @@ export const trackPayment = (paymentId, type, sessionHeaders, meta = {}) => {
 const fetchStatus = async (entry) => {
   const { paymentId, type, sessionHeaders } = entry;
 
+  if (!sessionHeaders.accountId) {
+    logger.error('POLLING', `Payment ${paymentId} has no accountId (tracked before multi-account) — dropping session`);
+    return { error: 'session_expired' };
+  }
+
   let decryptedSecret;
   try {
     decryptedSecret = decryptSecret(sessionHeaders.vtokenSecret);
@@ -133,7 +138,7 @@ const fetchStatus = async (entry) => {
   }
 
   const session = {
-    accountId: sessionHeaders.accountId, // absent in entries tracked before multi-account → "default"
+    accountId: sessionHeaders.accountId,
     tokenSN: sessionHeaders.tokenSN,
     decryptedSecret,
     profileId: sessionHeaders.profileId,

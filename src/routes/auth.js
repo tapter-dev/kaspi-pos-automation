@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { APP, UA_NATIVE, ENTRANCE_HEADERS_BASE, KASPI_ENTRANCE_URL, KASPI_MTOKEN_URL } from '../config.js';
+import { APP, UA_NATIVE, removeAccount, ENTRANCE_HEADERS_BASE, KASPI_ENTRANCE_URL, KASPI_MTOKEN_URL } from '../config.js';
 import { createEmptySession, applyOrgContext, resolveAccountId, sessionAccount } from '../session.js';
 import {
   generateECDH,
@@ -21,14 +21,13 @@ const authSessions = new Map();
 //  Step 1 — Init entrance (get processId)
 // ═══════════════════════════════════════════════════
 
-// Body (optional): { phoneNumber } or { accountId }. The account decides which keypair/device identity is
+// Body (required): { phoneNumber } or { accountId }. The account decides which keypair/device identity is
 // used for the whole login, so it must be known here: Kaspi binds the processId to the device cookie.
-// Without either, the "default" account is used (single-account installs).
 router.post('/init', async (req, res) => {
   const { phoneNumber, accountId: rawAccountId } = req.body || {};
   const accountId = resolveAccountId(phoneNumber ?? rawAccountId);
   if (!accountId) {
-    return res.status(400).json({ error: 'Invalid accountId/phoneNumber: use 10 phone digits or [A-Za-z0-9_-]{1,64}' });
+    return res.status(400).json({ error: 'phoneNumber (10 digits) or accountId ([A-Za-z0-9_-]{1,64}) required' });
   }
   const session = createEmptySession(accountId);
 
@@ -352,8 +351,23 @@ router.post('/session', (req, res) => {
 
 // ─── Logout ───
 
+// Deletes the account folder (accounts/<accountId>/): keypair and device identity are dropped, so the next
+// login registers as a new device. Account comes from the X-Account-ID header.
 router.post('/logout', (req, res) => {
-  res.json({ success: true });
+  const accountId = resolveAccountId(req.headers['x-account-id']);
+  if (!accountId) {
+    return res.status(400).json({ error: 'Missing or invalid X-Account-ID header.' });
+  }
+
+  try {
+    for (const [pId, s] of authSessions) {
+      if (s.accountId === accountId) authSessions.delete(pId);
+    }
+    const removed = removeAccount(accountId);
+    res.json({ success: true, accountId, removed });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 export default router;

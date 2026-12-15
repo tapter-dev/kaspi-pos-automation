@@ -15,10 +15,9 @@ export const PORT = process.env.PORT || 3000;
 //   accounts/<accountId>/keypair.json   — ECDSA P-256 keypair (signs X-Sign / finish payload)
 //   accounts/<accountId>/device.json    — deviceId, installId, pinHash
 //   accounts/<accountId>/ecdh-keypair.json — last ECDH key (vtoken activation)
-// accountId is the 10-digit phone number, or "default" for clients that do not send one.
+// accountId is the 10-digit phone number; there is no fallback account.
 
 export const ACCOUNTS_DIR = path.resolve(ROOT_DIR, process.env.ACCOUNTS_DIR || 'accounts');
-export const DEFAULT_ACCOUNT_ID = 'default';
 
 const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -56,38 +55,18 @@ const loadOrCreate = (file, generate, label, accountId) => {
   return data;
 };
 
-// One-time migration: pre-multi-account installs kept keypair.json / device.json in the project root.
-// Move them into accounts/default/ so existing sessions (sent without X-Account-ID) keep working.
-const migrateLegacyFiles = () => {
-  const dir = path.join(ACCOUNTS_DIR, DEFAULT_ACCOUNT_ID);
-  for (const name of ['keypair.json', 'device.json', 'ecdh-keypair.json']) {
-    const legacy = path.join(ROOT_DIR, name);
-    const target = path.join(dir, name);
-    if (fs.existsSync(legacy) && !fs.existsSync(target)) {
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      fs.renameSync(legacy, target);
-      console.log(`Migrated ${name} → ${path.relative(ROOT_DIR, target)}`);
-    }
-  }
-};
-
-let migrated = false;
 const accounts = new Map();
 
 /**
  * Returns the signing keys and device identity of an account, creating them on first use.
  * @returns {{ id: string, dir: string, ecKeyPair: { privateKey: crypto.KeyObject, publicKey: crypto.KeyObject }, device: object }}
  */
-export const getAccount = (accountId = DEFAULT_ACCOUNT_ID) => {
-  const id = accountId || DEFAULT_ACCOUNT_ID;
+export const getAccount = (accountId) => {
+  const id = accountId;
   const cached = accounts.get(id);
   if (cached) return cached;
 
   const dir = accountDir(id);
-  if (!migrated) {
-    migrateLegacyFiles();
-    migrated = true;
-  }
 
   const kp = loadOrCreate(path.join(dir, 'keypair.json'), generateKeypairData, 'ECDSA keypair', id);
   const ecKeyPair = {
@@ -125,7 +104,18 @@ export const getAccount = (accountId = DEFAULT_ACCOUNT_ID) => {
 };
 
 /** Drop the cached keys of an account (e.g. after regenerating its files). */
-export const forgetAccount = (accountId) => accounts.delete(accountId || DEFAULT_ACCOUNT_ID);
+export const forgetAccount = (accountId) => accounts.delete(accountId);
+
+/** Delete an account's folder (keypair, device, ECDH key) and its cached keys. Returns true if a folder was removed. */
+export const removeAccount = (accountId) => {
+  const id = accountId;
+  const dir = accountDir(id);
+  accounts.delete(id);
+  if (!fs.existsSync(dir)) return false;
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log(`[${id}] Removed account folder → ${path.relative(ROOT_DIR, dir)}`);
+  return true;
+};
 
 /** Account ids that have a folder on disk. */
 export const listAccounts = () =>

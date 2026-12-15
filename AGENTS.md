@@ -4,8 +4,8 @@
 
 - **Node.js ≥ 20.6** required (ES modules via `"type": "module"`).
 - Create `.env` with `TOKEN_SECRET_KEY` (64-char hex, 32 bytes) before first run — see `.env.example`.
-- On first `npm start`, `keypair.json` and `device.json` are auto-generated (gitignored).
-- Regenerate via `npm run regen:keypair` / `npm run regen:device` (invalidates sessions).
+- `accounts/<accountId>/keypair.json` and `device.json` are auto-generated on an account's first login (gitignored); logout deletes the folder. No default account — `accountId` is required.
+- Regenerate via `npm run regen:keypair -- <phone>` / `npm run regen:device -- <phone>` (invalidates sessions).
 
 ## Architecture
 

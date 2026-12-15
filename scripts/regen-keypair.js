@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Usage: npm run regen:keypair [-- <accountId|phone>]   (default account: "default")
+// Usage: npm run regen:keypair -- <accountId|phone>
 import fs from 'fs';
 import path from 'path';
 import { accountDir, generateKeypairData } from '../src/config.js';
@@ -7,7 +7,7 @@ import { resolveAccountId } from '../src/session.js';
 
 const accountId = resolveAccountId(process.argv[2]);
 if (!accountId) {
-  console.error(`Invalid accountId: ${process.argv[2]}`);
+  console.error(`Usage: npm run regen:keypair -- <accountId|phone>${process.argv[2] ? ` (invalid: ${process.argv[2]})` : ''}`);
   process.exit(1);
 }
 

@@ -15,7 +15,7 @@ router.get('/check', async (req, res) => {
   const session = extractSession(req);
 
   // 1. Check required headers
-  if (!session.accountId) return res.status(400).json({ active: false, error: 'Invalid X-Account-ID header.' });
+  if (!session.accountId) return res.status(400).json({ active: false, error: 'Missing or invalid X-Account-ID header.' });
   if (!session.tokenSN) return res.status(401).json({ active: false, error: 'Missing X-Token-SN header.' });
   if (!session.vtokenSecret) return res.status(401).json({ active: false, error: 'Missing X-Vtoken-Secret header.' });
 
