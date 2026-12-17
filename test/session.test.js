@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEmptySession, sessionFields, applyOrgContext } from '../src/session.js';
+import { createEmptySession, sessionFields, applyOrgContext, resolveAccountId, sessionFromHeaders } from '../src/session.js';
 
 describe('createEmptySession', () => {
   it('should return an object with all fields set to null', () => {
@@ -64,5 +64,31 @@ describe('applyOrgContext', () => {
     session.profileId = 99;
     applyOrgContext(session, { Current: {} });
     assert.equal(session.profileId, 99);
+  });
+});
+
+describe('accounts', () => {
+  it('createEmptySession stores the accountId', () => {
+    assert.equal(createEmptySession('7001234567').accountId, '7001234567');
+  });
+
+  it('resolveAccountId normalizes phones and has no fallback account', () => {
+    assert.equal(resolveAccountId(undefined), null);
+    assert.equal(resolveAccountId(''), null);
+    assert.equal(resolveAccountId('+7 (700) 123-45-67'), '7001234567');
+    assert.equal(resolveAccountId('87001234567'), '7001234567');
+    assert.equal(resolveAccountId('shop_1'), 'shop_1');
+  });
+
+  it('resolveAccountId rejects path-like ids', () => {
+    assert.equal(resolveAccountId('../etc'), null);
+    assert.equal(resolveAccountId('a/b'), null);
+  });
+
+  it('sessionFromHeaders reads X-Account-ID', () => {
+    const s = sessionFromHeaders({ headers: { 'x-account-id': '7001234567', 'x-token-sn': 'T' } });
+    assert.equal(s.accountId, '7001234567');
+    assert.equal(s.tokenSN, 'T');
+    assert.equal(sessionFromHeaders({ headers: {} }).accountId, null);
   });
 });

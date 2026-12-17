@@ -9,66 +9,122 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 
 export const PORT = process.env.PORT || 3000;
 
-// ─── ECDSA P-256 keypair (persisted to keypair.json) ───
+// ─── Per-account storage ───
+// Each Kaspi account (cashier) gets its own ECDSA keypair and device identity, so several accounts can be
+// logged in from one server without evicting each other. Layout:
+//   accounts/<accountId>/keypair.json   — ECDSA P-256 keypair (signs X-Sign / finish payload)
+//   accounts/<accountId>/device.json    — deviceId, installId, pinHash
+//   accounts/<accountId>/ecdh-keypair.json — last ECDH key (vtoken activation)
+// accountId is the 10-digit phone number; there is no fallback account.
 
-const KEYPAIR_FILE = path.join(ROOT_DIR, 'keypair.json');
+export const ACCOUNTS_DIR = path.resolve(ROOT_DIR, process.env.ACCOUNTS_DIR || 'accounts');
 
-let ecKeyPair;
-if (fs.existsSync(KEYPAIR_FILE)) {
-  const saved = JSON.parse(fs.readFileSync(KEYPAIR_FILE, 'utf8'));
-  ecKeyPair = {
-    privateKey: crypto.createPrivateKey({ key: Buffer.from(saved.privateKey, 'base64'), format: 'der', type: 'pkcs8' }),
-    publicKey: crypto.createPublicKey({ key: Buffer.from(saved.publicKey, 'base64'), format: 'der', type: 'spki' }),
-  };
-  console.log('Loaded ECDSA keypair from keypair.json');
-} else {
-  ecKeyPair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const saved = {
-    privateKey: ecKeyPair.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
-    publicKey: ecKeyPair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
-  };
-  fs.writeFileSync(KEYPAIR_FILE, JSON.stringify(saved, null, 2));
-  console.log('Generated new ECDSA keypair → saved to keypair.json');
-}
+const ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export { ecKeyPair };
+export const isValidAccountId = (id) => typeof id === 'string' && ACCOUNT_ID_RE.test(id);
 
-// Uncompressed EC public key point (base64)
-const pubKeyDer = ecKeyPair.publicKey.export({ type: 'spki', format: 'der' });
-const x509B64 = pubKeyDer.toString('base64');
-const uncompressedPoint = pubKeyDer.slice(pubKeyDer.length - 65);
-const pkB64 = uncompressedPoint.toString('base64');
-const pkTagHash = crypto.createHash('md5').update(pkB64).digest('hex');
-
-// ─── Device identity (persisted to device.json) ───
-
-const DEVICE_FILE = path.join(ROOT_DIR, 'device.json');
-
-let deviceId, installId, pinHash;
-if (fs.existsSync(DEVICE_FILE)) {
-  const saved = JSON.parse(fs.readFileSync(DEVICE_FILE, 'utf8'));
-  ({ deviceId, installId, pinHash } = saved);
-  console.log('Loaded device identity from device.json');
-} else {
-  deviceId = crypto.randomUUID().toUpperCase();
-  installId = crypto.randomUUID().toUpperCase();
-  pinHash = crypto.createHash('md5').update(crypto.randomBytes(16)).digest('hex');
-  fs.writeFileSync(DEVICE_FILE, JSON.stringify({ deviceId, installId, pinHash }, null, 2));
-  console.log('Generated new device identity → saved to device.json');
-}
-
-export const DEVICE = {
-  deviceId,
-  installId,
-  pk: pkB64,
-  pkTag: pkTagHash,
-  pinHash,
-  x509: x509B64,
+export const accountDir = (accountId) => {
+  if (!isValidAccountId(accountId)) throw new Error(`Invalid accountId: ${accountId}`);
+  return path.join(ACCOUNTS_DIR, accountId);
 };
 
-console.log('  pk:', DEVICE.pk);
-console.log('  x509:', DEVICE.x509);
-console.log('  pkTag:', DEVICE.pkTag);
+const writeSecretFile = (file, data) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2), { mode: 0o600 });
+};
+
+export const generateKeypairData = () => {
+  const kp = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  return {
+    privateKey: kp.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
+    publicKey: kp.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+  };
+};
+
+export const generateDeviceData = () => ({
+  deviceId: crypto.randomUUID().toUpperCase(),
+  installId: crypto.randomUUID().toUpperCase(),
+  pinHash: crypto.createHash('md5').update(crypto.randomBytes(16)).digest('hex'),
+});
+
+const loadOrCreate = (file, generate, label, accountId) => {
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const data = generate();
+  writeSecretFile(file, data);
+  console.log(`[${accountId}] Generated new ${label} → ${path.relative(ROOT_DIR, file)}`);
+  return data;
+};
+
+const accounts = new Map();
+
+/**
+ * Returns the signing keys and device identity of an account, creating them on first use.
+ * @returns {{ id: string, dir: string, ecKeyPair: { privateKey: crypto.KeyObject, publicKey: crypto.KeyObject }, device: object }}
+ */
+export const getAccount = (accountId) => {
+  const id = accountId;
+  const cached = accounts.get(id);
+  if (cached) return cached;
+
+  const dir = accountDir(id);
+
+  const kp = loadOrCreate(path.join(dir, 'keypair.json'), generateKeypairData, 'ECDSA keypair', id);
+  const ecKeyPair = {
+    privateKey: crypto.createPrivateKey({ key: Buffer.from(kp.privateKey, 'base64'), format: 'der', type: 'pkcs8' }),
+    publicKey: crypto.createPublicKey({ key: Buffer.from(kp.publicKey, 'base64'), format: 'der', type: 'spki' }),
+  };
+
+  const { deviceId, installId, pinHash } = loadOrCreate(
+    path.join(dir, 'device.json'),
+    generateDeviceData,
+    'device identity',
+    id,
+  );
+
+  // Uncompressed EC public key point (base64)
+  const pubKeyDer = ecKeyPair.publicKey.export({ type: 'spki', format: 'der' });
+  const pk = pubKeyDer.subarray(pubKeyDer.length - 65).toString('base64');
+
+  const account = {
+    id,
+    dir,
+    ecKeyPair,
+    device: {
+      deviceId,
+      installId,
+      pk,
+      pkTag: crypto.createHash('md5').update(pk).digest('hex'),
+      pinHash,
+      x509: pubKeyDer.toString('base64'),
+    },
+  };
+  accounts.set(id, account);
+  console.log(`[${id}] Loaded account (deviceId ${deviceId})`);
+  return account;
+};
+
+/** Drop the cached keys of an account (e.g. after regenerating its files). */
+export const forgetAccount = (accountId) => accounts.delete(accountId);
+
+/** Delete an account's folder (keypair, device, ECDH key) and its cached keys. Returns true if a folder was removed. */
+export const removeAccount = (accountId) => {
+  const id = accountId;
+  const dir = accountDir(id);
+  accounts.delete(id);
+  if (!fs.existsSync(dir)) return false;
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log(`[${id}] Removed account folder → ${path.relative(ROOT_DIR, dir)}`);
+  return true;
+};
+
+/** Account ids that have a folder on disk. */
+export const listAccounts = () =>
+  fs.existsSync(ACCOUNTS_DIR)
+    ? fs
+        .readdirSync(ACCOUNTS_DIR, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && isValidAccountId(e.name))
+        .map((e) => e.name)
+    : [];
 
 // ─── Kaspi Base URLs ───
 

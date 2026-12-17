@@ -27,6 +27,7 @@ const getSession = () => {
 const sessionHeaders = () => {
   const s = getSession();
   const h = {};
+  if (s.accountId) h['X-Account-ID'] = s.accountId;
   if (s.tokenSN) h['X-Token-SN'] = s.tokenSN;
   if (s.profileId) h['X-Profile-ID'] = String(s.profileId);
   if (s.vtokenSecret) h['X-Vtoken-Secret'] = s.vtokenSecret;
@@ -156,7 +157,10 @@ const sendPhone = async () => {
   showAuthMsg('', '');
 
   try {
-    const init = await apiPost('/api/auth/init');
+    // Empty field → proxy left as is (a saved one stays); a value is saved for this account
+    const proxy = $('proxyInput').value.trim();
+    const init = await apiPost('/api/auth/init', { phoneNumber: phone, ...(proxy && { proxy }) });
+    if (init.error) return showAuthMsg(`Ошибка: ${init.error}`, 'err');
     if (!init.success) {
       showAuthMsg(`Ошибка инициализации: ${JSON.stringify(init.body)}`, 'err');
       return;
@@ -218,12 +222,16 @@ const showMainScreen = (data) => {
 };
 
 const logout = async () => {
-  const { tokenSN } = getSession();
-  clearSession();
-  await apiPost('/api/auth/logout', { tokenSN });
+  // Before clearSession(): the request carries X-Account-ID from the stored session
+  try {
+    await apiPost('/api/auth/logout');
+  } finally {
+    clearSession();
+  }
   $('mainScreen').classList.add('hidden');
   $('authScreen').classList.remove('hidden');
   $('phoneInput').value = '';
+  $('proxyInput').value = '';
   $('otpInput').value = '';
   setAuthStep(1);
   showAuthMsg('', '');

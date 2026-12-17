@@ -1,4 +1,8 @@
+import { isValidAccountId, getAccount } from './config.js';
+import { normalizePhone } from './phone.js';
+
 const SESSION_FIELDS = [
+  'accountId',
   'processId',
   'userToken',
   'tokenSN',
@@ -20,7 +24,10 @@ const SESSION_FIELDS = [
   'showFakeCard',
 ];
 
-export const createEmptySession = () => Object.fromEntries(SESSION_FIELDS.map((k) => [k, null]));
+export const createEmptySession = (accountId = null) => ({
+  ...Object.fromEntries(SESSION_FIELDS.map((k) => [k, null])),
+  accountId,
+});
 
 export const sessionFields = () => [...SESSION_FIELDS];
 
@@ -41,3 +48,31 @@ export const applyOrgContext = (session, data) => {
   session.userId = data.UserId || session.userId;
   session.phoneNumber = data.PhoneNumber || session.phoneNumber;
 };
+
+// ─── Accounts ───
+
+/**
+ * Turns client input into an account id: a phone number (any format) becomes its 10 digits,
+ * an explicit id is kept as is. Returns null if the input is missing or not usable.
+ */
+export const resolveAccountId = (input) => {
+  if (input == null || input === '') return null;
+  const raw = String(input).trim();
+  const phone = normalizePhone(raw);
+  if (/^[\d\s()+-]+$/.test(raw) && phone.length === 10) return phone;
+  return isValidAccountId(raw) ? raw : null;
+};
+
+/** Keys and device identity of the account the session belongs to. */
+export const sessionAccount = (session) => getAccount(session?.accountId);
+
+/**
+ * Session data sent by the client in headers after auth (stateless).
+ * X-Account-ID (required) selects whose keypair/device signs requests; absent/invalid → accountId null.
+ */
+export const sessionFromHeaders = (req) => ({
+  accountId: resolveAccountId(req.headers['x-account-id']),
+  tokenSN: req.headers['x-token-sn'] || null,
+  profileId: req.headers['x-profile-id'] || null,
+  vtokenSecret: req.headers['x-vtoken-secret'] || null,
+});

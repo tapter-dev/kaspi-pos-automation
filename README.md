@@ -16,6 +16,7 @@
                     │  ├─ config.js     │  Keypair, device, constants
                     │  ├─ crypto.js     │  ECDH, ECDSA, TOTP, AES
                     │  ├─ helpers.js    │  Fetch wrapper, headers
+                    │  ├─ proxy.js      │  Per-account proxy
                     │  ├─ session.js    │  Stateless session factory
                     │  ├─ logger.js     │  File & console logging
                     │  ├─ polling.js    │  Payment status polling
@@ -26,11 +27,20 @@
                     │     ├─ qr.js      │  QR code generation
                     │     ├─ history.js │  Transaction history
                     │     ├─ refund.js  │  Refund processing
+                    │     ├─ proxy.js   │  Account proxy settings
                     │     └─ session.js │  Session management
                     └───────────────────┘
 ```
 
 Сервер **stateless после авторизации** — данные сессии (зашифрованный `vtokenSecret`, `tokenSN`, `profileId`) хранятся на стороне клиента и передаются через заголовки.
+
+### Прокси
+
+Для каждого аккаунта можно задать свой прокси (`http`, `https`, `socks4`, `socks5`, `socks5h`): все запросы к Kaspi
+от его имени пойдут через него. Задаётся полем `proxy` в `POST /api/auth/init`, через `PUT /api/proxy` или в
+демо-интерфейсе на экране входа. Хранится в `accounts/<accountId>/proxy.json`, удаляется при logout.
+
+> 📖 Подробнее — в [документации API](./docs/API.md#proxy--прокси-аккаунта).
 
 ### Webhooks
 
@@ -68,7 +78,7 @@ cp webhooks.example.json webhooks.json
 npm start
 ```
 
-При первом запуске автоматически генерируются `keypair.json` и `device.json`.
+Ключи и устройство хранятся по аккаунтам: `accounts/<accountId>/keypair.json` и `device.json` создаются автоматически при первом входе аккаунта (`accountId` = 10 цифр телефона, обязателен). При logout папка аккаунта удаляется. Перегенерация: `npm run regen:device -- 7001234567`.
 
 ## Переменные окружения
 
@@ -96,8 +106,8 @@ npm start
 ## Ротация ключей
 
 ```bash
-npm run regen:keypair   # Перегенерация ECDSA-ключей
-npm run regen:device    # Перегенерация идентификатора устройства
+npm run regen:keypair -- 7001234567   # Перегенерация ECDSA-ключей аккаунта
+npm run regen:device -- 7001234567    # Перегенерация идентификатора устройства аккаунта
 ```
 
 Старые файлы сохраняются как `.bak`. После ротации существующие сессии становятся недействительными.

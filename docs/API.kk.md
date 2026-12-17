@@ -52,6 +52,7 @@ API 3 қадамды SMS-авторизацияны пайдаланады. Сә
 
 | Тақырып | Түрі | Міндетті | Сипаттама |
 |---|---|---|---|
+| `X-Account-ID` | `string` | ✅ | Авторизация жауабындағы `accountId` (телефонның 10 цифры). Аккаунттың кілттері мен құрылғысын таңдайды |
 | `X-Token-SN` | `string` | ✅ | Авторизация кезінде алынған сессия токені |
 | `X-Vtoken-Secret` | `string` | ✅ | Шифрланған сессия құпиясы |
 | `X-Profile-Id` | `string` | ❌ | Ұйым профилінің ID-сі |
@@ -80,14 +81,18 @@ Kaspi SMS-коды арқылы үш қадамды авторизация пр�
 
 ### `POST /api/auth/init`
 
-Авторизация процесін инициализациялау. Келесі қадамдар үшін `processId` қайтарады.
+Авторизация процесін инициализациялау. Келесі қадамдар үшін `processId` және `accountId` қайтарады.
 
-**Сұраныс денесі:** қажет емес
+**Сұраныс денесі (міндетті емес):** `{ "phoneNumber": "7001234567" }` немесе `{ "accountId": "shop_1" }`.
+Әр аккаунттың өз ECDSA кілттері мен құрылғысы бар (`accounts/<accountId>/`). Денесіз — `400` қатесі.
+Аккаунт телефон бойынша таңдалса, `/send-phone` ішінде сол нөмірді беру керек.
 
 **Сұраныс мысалы:**
 
 ```bash
-curl -X POST http://localhost:3000/api/auth/init
+curl -X POST http://localhost:3000/api/auth/init \
+  -H "Content-Type: application/json" \
+  -d '{"phoneNumber": "7001234567"}'
 ```
 
 **Сәтті жауап:**
@@ -96,6 +101,7 @@ curl -X POST http://localhost:3000/api/auth/init
 {
   "success": true,
   "processId": "abc123-...",
+  "accountId": "7001234567",
   "view": "EnterPhoneNumber",
   "body": { ... }
 }
@@ -202,15 +208,17 @@ curl -X POST http://localhost:3000/api/auth/verify-otp \
 
 ### `POST /api/auth/logout`
 
-Сессияны аяқтау.
+Сессияны аяқтау. Аккаунт қалтасын `accounts/<accountId>/` (keypair, device, ECDH кілті) жояды — келесі кіру жаңа құрылғыны тіркейді.
 
-**Сұраныс денесі:** қажет емес
+Аккаунт `X-Account-ID` тақырыбынан алынады (міндетті, әйтпесе `400`). Сұраныс денесі қажет емес.
 
 **Жауап:**
 
 ```json
-{ "success": true }
+{ "success": true, "accountId": "7001234567", "removed": true }
 ```
+
+`removed: false` — аккаунт қалтасы болмаған.
 
 ---
 

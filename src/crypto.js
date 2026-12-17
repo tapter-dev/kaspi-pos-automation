@@ -1,11 +1,8 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import {fileURLToPath} from 'url';
-import {ecKeyPair} from './config.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ECDH_FILE = path.join(__dirname, '..', 'ecdh-keypair.json');
+const ECDH_FILE_NAME = 'ecdh-keypair.json';
 
 // ─── ECDH ───
 
@@ -38,50 +35,49 @@ export const decryptSecret = (tokenB64) => {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]);
 };
 
-let lastEcdhKeyPair = null;
+// The ECDH keypair belongs to one auth flow: generateECDH() returns it and the caller hands it back to
+// completeECDH(), so concurrent logins of different accounts never share a key. A copy is saved in the
+// account's folder so a later refresh (SignInLite) can reuse it via completeECDHWithSaved().
 
-export const generateECDH = () => {
-  lastEcdhKeyPair = crypto.generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
-  // Persist ECDH private key so refresh (SignInLite) can reuse it
-  const saved = {
-    privateKey: lastEcdhKeyPair.privateKey.export({type: 'pkcs8', format: 'der'}).toString('base64'),
-    publicKey: lastEcdhKeyPair.publicKey.export({type: 'spki', format: 'der'}).toString('base64'),
-  };
-  fs.writeFileSync(ECDH_FILE, JSON.stringify(saved, null, 2));
-  const spki = lastEcdhKeyPair.publicKey.export({type: 'spki', format: 'der'});
-  return spki.toString('base64');
-};
-
-export const completeECDH = (serverX509B64) => {
-  if (!lastEcdhKeyPair) throw new Error('No ECDH keypair generated');
+const deriveSecret = (privateKey, serverX509B64) => {
   const serverPubKey = crypto.createPublicKey({
     key: Buffer.from(serverX509B64, 'base64'),
     format: 'der',
     type: 'spki',
   });
-  const secret = crypto.diffieHellman({
-    privateKey: lastEcdhKeyPair.privateKey,
-    publicKey: serverPubKey,
-  });
+  return crypto.diffieHellman({privateKey, publicKey: serverPubKey});
+};
+
+/** @param {{dir: string}} account  @returns {{keyPair: crypto.KeyPairKeyObjectResult, x509: string}} */
+export const generateECDH = (account) => {
+  const keyPair = crypto.generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
+  const spki = keyPair.publicKey.export({type: 'spki', format: 'der'});
+  const saved = {
+    privateKey: keyPair.privateKey.export({type: 'pkcs8', format: 'der'}).toString('base64'),
+    publicKey: spki.toString('base64'),
+  };
+  fs.mkdirSync(account.dir, {recursive: true, mode: 0o700});
+  fs.writeFileSync(path.join(account.dir, ECDH_FILE_NAME), JSON.stringify(saved, null, 2), {mode: 0o600});
+  return {keyPair, x509: spki.toString('base64')};
+};
+
+export const completeECDH = (keyPair, serverX509B64) => {
+  if (!keyPair) throw new Error('No ECDH keypair generated');
+  const secret = deriveSecret(keyPair.privateKey, serverX509B64);
   console.log('ECDH shared secret derived, length:', secret.length);
-  lastEcdhKeyPair = null;
   return secret;
 };
 
-export const completeECDHWithSaved = (serverX509B64) => {
-  if (!fs.existsSync(ECDH_FILE)) throw new Error('No saved ECDH keypair (ecdh-keypair.json missing)');
-  const saved = JSON.parse(fs.readFileSync(ECDH_FILE, 'utf8'));
+export const completeECDHWithSaved = (account, serverX509B64) => {
+  const file = path.join(account.dir, ECDH_FILE_NAME);
+  if (!fs.existsSync(file)) throw new Error(`No saved ECDH keypair for account ${account.id}`);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   const privateKey = crypto.createPrivateKey({
     key: Buffer.from(saved.privateKey, 'base64'),
     format: 'der',
     type: 'pkcs8',
   });
-  const serverPubKey = crypto.createPublicKey({
-    key: Buffer.from(serverX509B64, 'base64'),
-    format: 'der',
-    type: 'spki',
-  });
-  const secret = crypto.diffieHellman({privateKey, publicKey: serverPubKey});
+  const secret = deriveSecret(privateKey, serverX509B64);
   console.log('ECDH (saved key) shared secret derived, length:', secret.length);
   return secret;
 };
@@ -134,18 +130,19 @@ export const computeTokenSnMac = (tokenSN, secret) => {
 
 // ─── ECDSA signing ───
 
-export const ecSign = (data) => {
+// privateKey — the account's ECDSA key (getAccount(id).ecKeyPair.privateKey)
+export const ecSign = (data, privateKey) => {
   const sign = crypto.createSign('SHA256');
   sign.update(data);
   sign.end();
-  return sign.sign(ecKeyPair.privateKey).toString('base64');
+  return sign.sign(privateKey).toString('base64');
 };
 
-export const signDataPayload = (dataB64) => ecSign(dataB64);
+export const signDataPayload = (dataB64, privateKey) => ecSign(dataB64, privateKey);
 
 export const computeXSU = (url) => crypto.createHash('md5').update(url.toLowerCase()).digest('hex');
 
-export const computeXSign = (url, headers, xshList, body) => {
+export const computeXSign = (url, headers, xshList, body, privateKey) => {
   const keys = xshList.split(',');
   const lines = [];
   for (const name of keys) {
@@ -160,5 +157,5 @@ export const computeXSign = (url, headers, xshList, body) => {
     signText += '\n' + body;
   }
   const hash = crypto.createHash('sha256').update(signText, 'utf8').digest();
-  return ecSign(hash);
+  return ecSign(hash, privateKey);
 };
