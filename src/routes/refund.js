@@ -40,6 +40,7 @@ router.post('/create', async (req, res) => {
     });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,

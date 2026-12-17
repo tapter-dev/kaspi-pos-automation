@@ -157,7 +157,10 @@ const sendPhone = async () => {
   showAuthMsg('', '');
 
   try {
-    const init = await apiPost('/api/auth/init', { phoneNumber: phone });
+    // Empty field → proxy left as is (a saved one stays); a value is saved for this account
+    const proxy = $('proxyInput').value.trim();
+    const init = await apiPost('/api/auth/init', { phoneNumber: phone, ...(proxy && { proxy }) });
+    if (init.error) return showAuthMsg(`Ошибка: ${init.error}`, 'err');
     if (!init.success) {
       showAuthMsg(`Ошибка инициализации: ${JSON.stringify(init.body)}`, 'err');
       return;
@@ -228,6 +231,7 @@ const logout = async () => {
   $('mainScreen').classList.add('hidden');
   $('authScreen').classList.remove('hidden');
   $('phoneInput').value = '';
+  $('proxyInput').value = '';
   $('otpInput').value = '';
   setAuthStep(1);
   showAuthMsg('', '');

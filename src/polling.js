@@ -4,7 +4,7 @@ import path from 'path';
 import fetch from 'node-fetch';
 import { fileURLToPath } from 'url';
 import { KASPI_QRPAY_URL } from './config.js';
-import { signedQrPayHeaders } from './helpers.js';
+import { accountFetch, signedQrPayHeaders } from './helpers.js';
 import { decryptSecret } from './crypto.js';
 import { getWebhooksByEvent } from './webhookStore.js';
 import { logger } from './logger.js';
@@ -154,7 +154,9 @@ const fetchStatus = async (entry) => {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
-    const resp = await fetch(url, {
+    // Through the account's proxy, like every other Kaspi request; webhooks below go out directly
+    const resp = await accountFetch(url, {
+      accountId: session.accountId,
       headers: signedQrPayHeaders(url, session),
       signal: controller.signal,
     });

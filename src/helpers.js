@@ -3,6 +3,7 @@ import fetch from 'node-fetch';
 import { APP, UA_NATIVE } from './config.js';
 import { computeTokenSnMac, computeXSign } from './crypto.js';
 import { sessionAccount } from './session.js';
+import { getAccountProxy, maskProxyUrl, proxyAgentFor } from './proxy.js';
 
 export { normalizePhone } from './phone.js';
 
@@ -47,11 +48,20 @@ export const extractUserToken = (resp) => {
   return null;
 };
 
+// ─── Fetch through the account's proxy ───
+
+// options.accountId — whose proxy to use (accounts/<id>/proxy.json); none set → direct connection.
+export const accountFetch = (url, { accountId, ...options } = {}) => {
+  const agent = accountId ? proxyAgentFor(accountId) : undefined;
+  return fetch(url, agent ? { ...options, agent } : options);
+};
+
 // ─── Logged fetch wrapper ───
 
 export const loggedFetch = async (url, options = {}) => {
   const method = (options.method || 'GET').toUpperCase();
-  console.log(`\n>>> ${method} ${url}`);
+  const proxy = options.accountId ? getAccountProxy(options.accountId) : null;
+  console.log(`\n>>> ${method} ${url}${proxy ? ` (via ${maskProxyUrl(proxy)})` : ''}`);
   if (options.headers) console.log('>>> Headers:', JSON.stringify(options.headers, null, 2));
   if (options.body) {
     try {
@@ -61,7 +71,7 @@ export const loggedFetch = async (url, options = {}) => {
     }
   }
 
-  const resp = await fetch(url, options);
+  const resp = await accountFetch(url, options);
   const cloned = resp.clone();
   let body;
   try {

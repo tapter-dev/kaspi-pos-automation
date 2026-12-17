@@ -42,6 +42,7 @@ router.post('/create', async (req, res) => {
     });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,
@@ -91,7 +92,7 @@ router.get('/status', async (req, res) => {
 
   try {
     const url = `${KASPI_QRPAY_URL}/v02/kaspi-qr/status?qrOperationId=${qrOperationId}`;
-    const resp = await loggedFetch(url, { headers: signedQrPayHeaders(url, req.session) });
+    const resp = await loggedFetch(url, { accountId: req.session.accountId, headers: signedQrPayHeaders(url, req.session) });
     res.json(await resp.json());
   } catch (err) {
     res.status(500).json({ error: err.message });

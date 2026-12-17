@@ -5,6 +5,14 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
 проект придерживается [Semantic Versioning](https://semver.org/lang/ru/).
 
+## [Unreleased]
+
+### Добавлено
+
+- Прокси для каждого аккаунта (`http`, `https`, `socks4`, `socks5`, `socks5h`): поле `proxy` в `POST /api/auth/init`,
+  эндпоинты `GET/PUT/DELETE /api/proxy` и `POST /api/proxy/test`, поле на экране входа. Через прокси идут все
+  запросы аккаунта к Kaspi, включая поллинг статусов.
+
 ## [1.0.0] - 2025-05-09
 
 ### Добавлено

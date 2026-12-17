@@ -34,7 +34,7 @@ router.get('/client-info', async (req, res) => {
 
   try {
     const url = `${KASPI_QRPAY_URL}/v01/remote/client-info?phoneNumber=${phoneNumber}`;
-    const resp = await loggedFetch(url, { headers: signedQrPayHeaders(url, req.session) });
+    const resp = await loggedFetch(url, { accountId: req.session.accountId, headers: signedQrPayHeaders(url, req.session) });
     res.json(await resp.json());
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -52,6 +52,7 @@ router.post('/create', async (req, res) => {
     const payload = JSON.stringify({ PhoneNumber: phoneNumber, Amount: Number(amount), Comment: comment || '' });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,
@@ -90,7 +91,7 @@ router.get('/details', async (req, res) => {
 
   try {
     const url = `${KASPI_QRPAY_URL}/v02/remote/details?operationId=${operationId}`;
-    const resp = await loggedFetch(url, { headers: signedQrPayHeaders(url, req.session) });
+    const resp = await loggedFetch(url, { accountId: req.session.accountId, headers: signedQrPayHeaders(url, req.session) });
     res.json(await resp.json());
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -108,6 +109,7 @@ router.post('/cancel', async (req, res) => {
     const payload = JSON.stringify({ qrOperationId: Number(operationId) });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,
@@ -126,6 +128,7 @@ router.post('/history', async (req, res) => {
     const payload = JSON.stringify({ MaxResult: 20 });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,

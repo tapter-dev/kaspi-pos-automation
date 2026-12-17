@@ -10,6 +10,7 @@ import {
   computeXSign,
   encryptSecret,
 } from '../crypto.js';
+import { clearAccountProxy, getAccountProxy, maskProxyUrl, setAccountProxy } from '../proxy.js';
 import { loggedFetch, extractUserToken, entranceCookie, generateUUID, nowISO, normalizePhone } from '../helpers.js';
 
 const router = Router();
@@ -23,17 +24,28 @@ const authSessions = new Map();
 
 // Body (required): { phoneNumber } or { accountId }. The account decides which keypair/device identity is
 // used for the whole login, so it must be known here: Kaspi binds the processId to the device cookie.
+// Optional { proxy }: a proxy URL saved for the account before the first request (null removes it; omitted
+// keeps the current one). Same as PUT /api/proxy.
 router.post('/init', async (req, res) => {
-  const { phoneNumber, accountId: rawAccountId } = req.body || {};
+  const { phoneNumber, accountId: rawAccountId, proxy } = req.body || {};
   const accountId = resolveAccountId(phoneNumber ?? rawAccountId);
   if (!accountId) {
     return res.status(400).json({ error: 'phoneNumber (10 digits) or accountId ([A-Za-z0-9_-]{1,64}) required' });
+  }
+  if (proxy !== undefined) {
+    try {
+      if (proxy === null || proxy === '') clearAccountProxy(accountId);
+      else setAccountProxy(accountId, proxy);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
   }
   const session = createEmptySession(accountId);
 
   try {
     const { device: DEVICE } = sessionAccount(session);
     const resp = await loggedFetch(`${KASPI_ENTRANCE_URL}/api/v1/entrance/step`, {
+      accountId: session.accountId,
       method: 'POST',
       headers: {
         ...ENTRANCE_HEADERS_BASE,
@@ -70,7 +82,14 @@ router.post('/init', async (req, res) => {
       authSessions.set(session.processId, session);
     }
 
-    res.json({ success: !!session.processId, processId: session.processId, accountId, view: body.view?.code, body });
+    res.json({
+      success: !!session.processId,
+      processId: session.processId,
+      accountId,
+      proxy: maskProxyUrl(getAccountProxy(accountId)),
+      view: body.view?.code,
+      body,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -103,6 +122,7 @@ router.post('/send-phone', async (req, res) => {
 
   try {
     const resp = await loggedFetch(`${KASPI_ENTRANCE_URL}/api/v1/entrance/step`, {
+      accountId: session.accountId,
       method: 'POST',
       headers: {
         ...ENTRANCE_HEADERS_BASE,
@@ -160,6 +180,7 @@ router.post('/verify-otp', async (req, res) => {
 
   try {
     const resp = await loggedFetch(`${KASPI_ENTRANCE_URL}/api/v1/entrance/step`, {
+      accountId: session.accountId,
       method: 'POST',
       headers: {
         ...ENTRANCE_HEADERS_BASE,
@@ -244,6 +265,7 @@ async function doFinish(session) {
   finishHeaders['X-Sign'] = computeXSign(finishUrl, finishHeaders, finishHeaders['X-SH'], finishBody, ecKeyPair.privateKey);
 
   const resp = await loggedFetch(finishUrl, {
+    accountId: session.accountId,
     method: 'POST',
     headers: finishHeaders,
     body: finishBody,
@@ -316,6 +338,7 @@ async function doFinish(session) {
     orgHeaders['X-Sign'] = computeXSign(orgUrl, orgHeaders, orgHeaders['X-SH'], orgPayload, ecKeyPair.privateKey);
 
     const orgResp = await loggedFetch(orgUrl, {
+      accountId: session.accountId,
       method: 'POST',
       headers: orgHeaders,
       body: orgPayload,

@@ -33,6 +33,11 @@ Kaspi POS Automation предоставляет REST API для работы с 
   - [POST /api/refund/create](#post-apirefundcreate)
 - [Session — Проверка сессии](#session--проверка-сессии)
   - [GET /api/session/check](#get-apisessioncheck)
+- [Proxy — Прокси аккаунта](#proxy--прокси-аккаунта)
+  - [GET /api/proxy](#get-apiproxy)
+  - [PUT /api/proxy](#put-apiproxy)
+  - [DELETE /api/proxy](#delete-apiproxy)
+  - [POST /api/proxy/test](#post-apiproxytest)
 - [Webhooks — Уведомления](#webhooks--уведомления)
   - [Настройка](#настройка)
   - [События](#события)
@@ -87,6 +92,10 @@ API использует 3-шаговую SMS-авторизацию. После
 У каждого аккаунта свои ECDSA-ключи и устройство (`accounts/<accountId>/`). Без тела — ошибка `400`.
 Если аккаунт выбран по телефону, в `/send-phone` нужно передать тот же номер.
 
+Необязательное поле `proxy` — URL прокси, через который пойдут все запросы аккаунта к Kaspi, начиная с этого
+шага (см. [Proxy](#proxy--прокси-аккаунта)). `null` или `""` — убрать прокси, поле не передано — оставить как есть.
+Некорректный URL — `400`.
+
 **Пример запроса:**
 
 ```bash
@@ -102,6 +111,7 @@ curl -X POST http://localhost:3000/api/auth/init \
   "success": true,
   "processId": "abc123-...",
   "accountId": "7001234567",
+  "proxy": null,
   "view": "EnterPhoneNumber",
   "body": { ... }
 }
@@ -218,7 +228,7 @@ curl -X POST http://localhost:3000/api/auth/verify-otp \
 { "success": true, "accountId": "7001234567", "removed": true }
 ```
 
-`removed: false` — папки аккаунта не было.
+`removed: false` — папки аккаунта не было. Вместе с папкой удаляется и прокси аккаунта.
 
 ---
 
@@ -532,6 +542,60 @@ curl "http://localhost:3000/api/session/check" \
   "details": { ... }
 }
 ```
+
+---
+
+## Proxy — Прокси аккаунта
+
+У каждого аккаунта может быть свой прокси: все запросы к Kaspi от его имени (авторизация, счета, QR, история,
+возвраты, поллинг статусов) идут через него. Вебхуки отправляются напрямую. Прокси хранится в
+`accounts/<accountId>/proxy.json` и удаляется при [logout](#post-apiauthlogout).
+
+Поддерживаемые схемы: `http://`, `https://`, `socks4://`, `socks4a://`, `socks5://`, `socks5h://` (DNS на стороне
+прокси). Формат: `<scheme>://[user:pass@]host:port`; спецсимволы в логине/пароле — в URL-кодировке (`@` → `%40`).
+Для socks порт обязателен.
+
+Все эндпоинты требуют заголовок `X-Account-ID` (иначе `400`). Пароль в ответах и логах скрыт (`***`).
+
+### `GET /api/proxy`
+
+```json
+{ "accountId": "7001234567", "enabled": true, "proxy": "socks5://user:***@1.2.3.4:1080" }
+```
+
+### `PUT /api/proxy`
+
+Установить или заменить прокси. Можно вызывать до входа — тогда через прокси пойдёт и авторизация.
+
+```bash
+curl -X PUT http://localhost:3000/api/proxy \
+  -H "X-Account-ID: 7001234567" -H "Content-Type: application/json" \
+  -d '{"proxy": "socks5://user:pass@1.2.3.4:1080"}'
+```
+
+```json
+{ "success": true, "accountId": "7001234567", "proxy": "socks5://user:***@1.2.3.4:1080" }
+```
+
+### `DELETE /api/proxy`
+
+Убрать прокси (прямое подключение).
+
+```json
+{ "success": true, "accountId": "7001234567", "removed": true }
+```
+
+### `POST /api/proxy/test`
+
+Проверить, доступен ли Kaspi через прокси (HEAD-запрос к `entrance-pay.kaspi.kz`, таймаут 15 с). Тело
+`{ "proxy": "..." }` проверяет указанный URL без сохранения; без тела — сохранённый прокси аккаунта.
+
+```json
+{ "ok": true, "proxy": "http://1.2.3.4:3128", "status": 404, "latencyMs": 312 }
+```
+
+Ошибка подключения — `502` с `{ "ok": false, "proxy": "...", "error": "..." }`. Любой HTTP-статус от Kaspi
+(включая 404) означает, что прокси работает.
 
 ---
 

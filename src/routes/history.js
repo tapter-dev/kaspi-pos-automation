@@ -39,6 +39,7 @@ router.post('/operations', async (req, res) => {
     });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,
@@ -62,6 +63,7 @@ router.post('/details', async (req, res) => {
     });
     const headers = { ...signedQrPayHeaders(url, req.session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: req.session.accountId,
       method: 'POST',
       headers,
       body: payload,

@@ -36,6 +36,7 @@ router.get('/check', async (req, res) => {
     });
     const headers = { ...signedQrPayHeaders(url, session, payload), 'Content-Type': 'application/json' };
     const resp = await loggedFetch(url, {
+      accountId: session.accountId,
       method: 'POST',
       headers,
       body: payload,
